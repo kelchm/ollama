@@ -595,6 +595,42 @@ func TestGetModelInfoRepairsUnknownGGUFFileType(t *testing.T) {
 	}
 }
 
+func TestGetModelInfo_ExecutorchSkipsGGUF(t *testing.T) {
+	t.Setenv("OLLAMA_MODELS", t.TempDir())
+
+	pteLayer, err := manifest.NewLayer(bytes.NewReader([]byte("not a gguf")), "application/vnd.ollama.image.model")
+	if err != nil {
+		t.Fatalf("failed to create pte layer: %v", err)
+	}
+	configLayer, err := createConfigLayer(model.ConfigV2{
+		ModelFormat:  "executorch",
+		FileType:     "pte",
+		Capabilities: []string{"completion"},
+	})
+	if err != nil {
+		t.Fatalf("failed to create config layer: %v", err)
+	}
+
+	name := model.ParseName("show-executorch")
+	if err := manifest.WriteManifest(name, *configLayer, []manifest.Layer{pteLayer}); err != nil {
+		t.Fatalf("failed to write manifest: %v", err)
+	}
+
+	resp, err := GetModelInfo(api.ShowRequest{Model: name.String()})
+	if err != nil {
+		t.Fatalf("GetModelInfo() error = %v", err)
+	}
+	if resp.Details.Format != "executorch" {
+		t.Fatalf("Format = %q, want executorch", resp.Details.Format)
+	}
+	if resp.Details.QuantizationLevel != "pte" {
+		t.Fatalf("QuantizationLevel = %q, want pte", resp.Details.QuantizationLevel)
+	}
+	if !strings.Contains(resp.Modelfile, "FROM show-executorch:latest\n") {
+		t.Fatalf("Modelfile = %q, want FROM show-executorch:latest", resp.Modelfile)
+	}
+}
+
 func TestGetModelInfo_SafetensorsModelfileUsesShortName(t *testing.T) {
 	t.Setenv("OLLAMA_MODELS", t.TempDir())
 

@@ -19,6 +19,18 @@ import (
 	"github.com/ollama/ollama/types/model"
 )
 
+func TestIsET(t *testing.T) {
+	if !(&Model{Config: model.ConfigV2{ModelFormat: "executorch"}}).IsET() {
+		t.Fatal("expected executorch model to be ET")
+	}
+	if (&Model{Config: model.ConfigV2{ModelFormat: "gguf"}}).IsET() {
+		t.Fatal("gguf model should not be ET")
+	}
+	if (&Model{Config: model.ConfigV2{ModelFormat: "safetensors"}}).IsET() {
+		t.Fatal("safetensors model should not be ET")
+	}
+}
+
 func TestPruneLayersSkipsRecentOrphans(t *testing.T) {
 	t.Setenv("OLLAMA_MODELS", t.TempDir())
 

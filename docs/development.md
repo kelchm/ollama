@@ -117,6 +117,17 @@ Additional prerequisites:
 > [!IMPORTANT]
 > Ensure prerequisites are in `PATH` before running CMake.
 
+## ExecuTorch Engine (Optional)
+
+An optional ExecuTorch PoC runner can load a pre-exported `.pte` (XNNPACK CPU) and stream tokens through `/api/generate`. It is off by default.
+
+```shell
+cmake -B build . -DOLLAMA_ET=ON
+cmake --build build --parallel 8
+```
+
+See `x/etrunner/README.md` for export, file layout, and a curl example.
+
 ## MLX Engine (Optional)
 
 The MLX engine enables running safetensor based models. On macOS arm64, MLX is enabled by default. On other platforms, MLX backends are selected with `OLLAMA_MLX_BACKENDS`.

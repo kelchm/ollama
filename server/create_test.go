@@ -106,6 +106,59 @@ func TestConvertFromSafetensors(t *testing.T) {
 	}
 }
 
+func TestConvertFromExecuTorch(t *testing.T) {
+	t.Setenv("OLLAMA_MODELS", t.TempDir())
+
+	makeTemp := func(content string) string {
+		l, err := manifest.NewLayer(strings.NewReader(content), "application/octet-stream")
+		if err != nil {
+			t.Fatalf("Failed to create layer: %v", err)
+		}
+		return l.Digest
+	}
+
+	pte := makeTemp("pte-bytes")
+	tok := makeTemp(`{"version":"1.0"}`)
+
+	layers, err := convertFromExecuTorch(map[string]string{
+		"model.pte":      pte,
+		"tokenizer.json": tok,
+	}, func(resp api.ProgressResponse) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(layers) != 2 {
+		t.Fatalf("layers = %d, want 2", len(layers))
+	}
+
+	var sawModel, sawTok bool
+	for _, layer := range layers {
+		switch layer.MediaType {
+		case "application/vnd.ollama.image.model":
+			sawModel = true
+			if layer.Name != "model.pte" {
+				t.Fatalf("model name = %q", layer.Name)
+			}
+		case manifest.MediaTypeImageTokenizer:
+			sawTok = true
+			if layer.Name != "tokenizer.json" {
+				t.Fatalf("tokenizer name = %q", layer.Name)
+			}
+		}
+	}
+	if !sawModel || !sawTok {
+		t.Fatalf("missing layers: model=%v tokenizer=%v", sawModel, sawTok)
+	}
+
+	if got := detectModelTypeFromFiles(map[string]string{"llama.pte": pte}); got != "executorch" {
+		t.Fatalf("detectModelTypeFromFiles = %q, want executorch", got)
+	}
+
+	if _, err := convertFromExecuTorch(map[string]string{"model.pte": pte}, func(resp api.ProgressResponse) {}); err == nil {
+		t.Fatal("expected missing tokenizer error")
+	}
+}
+
 func TestRemoteURL(t *testing.T) {
 	tests := []struct {
 		name     string

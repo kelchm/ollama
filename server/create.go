@@ -417,6 +417,13 @@ func convertModelFromFilesWithMediaType(files map[string]string, baseLayers []*l
 			return nil, err
 		}
 		return layers, nil
+	case "executorch":
+		layers, err := convertFromExecuTorch(files, fn)
+		if err != nil {
+			slog.Error("error creating executorch model", "error", err)
+			return nil, err
+		}
+		return layers, nil
 	case "gguf":
 		if len(files) == 0 {
 			return nil, errNoFilesProvided
@@ -477,6 +484,8 @@ func detectModelTypeFromFiles(files map[string]string) string {
 	for fn := range files {
 		if strings.HasSuffix(fn, ".safetensors") {
 			return "safetensors"
+		} else if strings.HasSuffix(strings.ToLower(fn), ".pte") {
+			return "executorch"
 		} else if strings.HasSuffix(fn, ".gguf") {
 			return "gguf"
 		} else {
@@ -509,6 +518,41 @@ func detectModelTypeFromFiles(files map[string]string) string {
 	}
 
 	return ""
+}
+
+func convertFromExecuTorch(files map[string]string, fn func(resp api.ProgressResponse)) ([]*layerGGML, error) {
+	var layers []*layerGGML
+	var hasPTE, hasTokenizer bool
+	for filePath, digest := range files {
+		base := filepath.Base(filePath)
+		switch {
+		case strings.EqualFold(filepath.Ext(base), ".pte"):
+			fn(api.ProgressResponse{Status: "using executorch model " + base})
+			layer, err := manifest.NewLayerFromLayer(digest, "application/vnd.ollama.image.model", filePath)
+			if err != nil {
+				return nil, err
+			}
+			layer.Name = base
+			layers = append(layers, &layerGGML{Layer: layer})
+			hasPTE = true
+		case strings.EqualFold(base, "tokenizer.json") || strings.EqualFold(base, "tokenizer.model"):
+			fn(api.ProgressResponse{Status: "using tokenizer " + base})
+			layer, err := manifest.NewLayerFromLayer(digest, manifest.MediaTypeImageTokenizer, filePath)
+			if err != nil {
+				return nil, err
+			}
+			layer.Name = base
+			layers = append(layers, &layerGGML{Layer: layer})
+			hasTokenizer = true
+		}
+	}
+	if !hasPTE {
+		return nil, fmt.Errorf("%w: missing .pte", errUnknownType)
+	}
+	if !hasTokenizer {
+		return nil, fmt.Errorf("%w: missing tokenizer.json or tokenizer.model", errUnknownType)
+	}
+	return layers, nil
 }
 
 func convertFromSafetensors(files map[string]string, baseLayers []*layerGGML, isAdapter bool, mediaType string, detectTemplate bool, fn func(resp api.ProgressResponse)) ([]*layerGGML, error) {
@@ -820,6 +864,13 @@ func createModel(r api.CreateRequest, name model.Name, baseLayers []*layerGGML, 
 					ModelFormat:  layer.GGML.Name(),
 					Architecture: layer.GGML.KV().Architecture(),
 				}
+			}
+		}
+		if layer.GGML == nil && layer.MediaType == "application/vnd.ollama.image.model" {
+			config.ModelFormat = cmp.Or(config.ModelFormat, "executorch")
+			config.FileType = cmp.Or(config.FileType, "pte")
+			if len(config.Capabilities) == 0 {
+				config.Capabilities = []string{"completion"}
 			}
 		}
 		layers = append(layers, layer.Layer)

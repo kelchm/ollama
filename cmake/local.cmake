@@ -780,6 +780,69 @@ if(_mlx_targets)
         COMMENT "Building MLX backends")
 endif()
 
+option(OLLAMA_ET "Build the optional ExecuTorch XNNPACK runner" OFF)
+if(OLLAMA_ET)
+    file(READ "${CMAKE_SOURCE_DIR}/EXECUTORCH_VERSION" OLLAMA_EXECUTORCH_GIT_TAG)
+    string(STRIP "${OLLAMA_EXECUTORCH_GIT_TAG}" OLLAMA_EXECUTORCH_GIT_TAG)
+
+    if(DEFINED FETCHCONTENT_SOURCE_DIR_EXECUTORCH AND NOT "${FETCHCONTENT_SOURCE_DIR_EXECUTORCH}" STREQUAL "")
+        get_filename_component(OLLAMA_EXECUTORCH_SOURCE_DIR
+            "${FETCHCONTENT_SOURCE_DIR_EXECUTORCH}" ABSOLUTE BASE_DIR "${CMAKE_SOURCE_DIR}")
+        message(STATUS "Using ExecuTorch source override: ${OLLAMA_EXECUTORCH_SOURCE_DIR}")
+        add_custom_target(ollama-executorch-source)
+    elseif(DEFINED ENV{OLLAMA_ET_SOURCE})
+        get_filename_component(OLLAMA_EXECUTORCH_SOURCE_DIR
+            "$ENV{OLLAMA_ET_SOURCE}" ABSOLUTE BASE_DIR "${CMAKE_SOURCE_DIR}")
+        message(STATUS "Using local ExecuTorch source: ${OLLAMA_EXECUTORCH_SOURCE_DIR}")
+        add_custom_target(ollama-executorch-source)
+    else()
+        set(OLLAMA_EXECUTORCH_SOURCE_DIR "${CMAKE_BINARY_DIR}/_deps/executorch")
+        ExternalProject_Add(ollama-executorch-source
+            GIT_REPOSITORY "https://github.com/pytorch/executorch.git"
+            GIT_TAG ${OLLAMA_EXECUTORCH_GIT_TAG}
+            GIT_SHALLOW TRUE
+            GIT_SUBMODULES_RECURSE TRUE
+            SOURCE_DIR ${OLLAMA_EXECUTORCH_SOURCE_DIR}
+            CONFIGURE_COMMAND ""
+            BUILD_COMMAND ""
+            INSTALL_COMMAND ""
+            USES_TERMINAL_DOWNLOAD TRUE)
+    endif()
+
+    set(_et_build_dir ${CMAKE_BINARY_DIR}/et)
+    set(_et_cmake_args
+        -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}
+        -DCMAKE_INSTALL_PREFIX=${OLLAMA_PAYLOAD_INSTALL_PREFIX}
+        -DOLLAMA_LIB_DIR:STRING=${OLLAMA_LIB_DIR}
+        -DOLLAMA_SOURCE_DIR=${CMAKE_SOURCE_DIR}
+        -DEXECUTORCH_SOURCE_DIR=${OLLAMA_EXECUTORCH_SOURCE_DIR})
+    if(APPLE AND CMAKE_OSX_ARCHITECTURES)
+        list(APPEND _et_cmake_args -DCMAKE_OSX_ARCHITECTURES=${CMAKE_OSX_ARCHITECTURES})
+    endif()
+    ExternalProject_Add(ollama-et
+        SOURCE_DIR ${CMAKE_SOURCE_DIR}/cmake/et
+        BINARY_DIR ${_et_build_dir}
+        CONFIGURE_COMMAND ${CMAKE_COMMAND}
+            -S ${CMAKE_SOURCE_DIR}/cmake/et
+            -B <BINARY_DIR>
+            ${_et_cmake_args}
+        BUILD_COMMAND ${OLLAMA_NATIVE_BUILD_TOOL_COMMAND}
+            ${OLLAMA_NATIVE_CONFIG_ARG}
+            ${OLLAMA_NATIVE_BUILD_TARGET_ARG} etrunner
+        INSTALL_COMMAND ${CMAKE_COMMAND} --install <BINARY_DIR>
+            ${OLLAMA_NATIVE_CONFIG_ARG}
+            --component ET
+        DEPENDS ollama-executorch-source
+        BUILD_ALWAYS TRUE
+        ${OLLAMA_NATIVE_EXTERNAL_OPTIONS}
+        USES_TERMINAL_CONFIGURE TRUE
+        USES_TERMINAL_BUILD TRUE
+        USES_TERMINAL_INSTALL TRUE)
+    add_custom_target(ollama-et-backend ALL
+        DEPENDS ollama-et
+        COMMENT "Building ExecuTorch runner")
+endif()
+
 install(DIRECTORY "${OLLAMA_PAYLOAD_INSTALL_PREFIX}/${OLLAMA_LIB_DIR}/"
     DESTINATION "${OLLAMA_LIB_DIR}"
     COMPONENT ollama-local

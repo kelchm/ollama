@@ -76,6 +76,19 @@ func parseFromModel(ctx context.Context, name model.Name, fn func(api.ProgressRe
 			}
 			defer blob.Close()
 
+			sr := io.NewSectionReader(blob, 0, 512)
+			contentType, err := detectContentType(sr)
+			if err != nil {
+				return nil, err
+			}
+			if _, err := blob.Seek(0, io.SeekStart); err != nil {
+				return nil, err
+			}
+			if contentType != "gguf" {
+				layers = append(layers, &layerGGML{Layer: layer})
+				continue
+			}
+
 			f, err := ggml.Decode(blob, -1)
 			if err != nil {
 				return nil, err

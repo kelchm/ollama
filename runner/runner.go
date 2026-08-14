@@ -3,6 +3,7 @@ package runner
 import (
 	"fmt"
 
+	"github.com/ollama/ollama/x/etrunner"
 	"github.com/ollama/ollama/x/mlxrunner"
 )
 
@@ -15,7 +16,9 @@ func Execute(args []string) error {
 		switch args[0] {
 		case "--mlx-engine":
 			return mlxrunner.Execute(args[1:])
+		case "--et-engine":
+			return etrunner.Execute(args[1:])
 		}
 	}
-	return fmt.Errorf("unknown runner engine, expected --mlx-engine")
+	return fmt.Errorf("unknown runner engine, expected --mlx-engine or --et-engine")
 }
