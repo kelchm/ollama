@@ -1109,6 +1109,32 @@ func TestFilesForModel(t *testing.T) {
 			},
 		},
 		{
+			name: "executorch pte files",
+			setup: func(dir string) error {
+				files := map[string][]byte{
+					"model.pte":       make([]byte, 64),
+					"tokenizer.json":  []byte(`{"version":"1.0"}`),
+					"tokenizer.model": make([]byte, 32),
+				}
+				for name, content := range files {
+					if name == "tokenizer.model" {
+						for i := range content {
+							content[i] = byte(i + 1)
+						}
+					}
+					if err := os.WriteFile(filepath.Join(dir, name), content, 0o644); err != nil {
+						return err
+					}
+				}
+				return nil
+			},
+			wantFiles: []string{
+				"model.pte",
+				"tokenizer.json",
+				"tokenizer.model",
+			},
+		},
+		{
 			name: "gguf files",
 			setup: func(dir string) error {
 				// Create binary content that will be detected as application/octet-stream

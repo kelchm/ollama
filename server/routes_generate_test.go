@@ -246,6 +246,10 @@ func TestChatModeForModel(t *testing.T) {
 		t.Fatalf("chatModeForModel with MLX = %v, want rendered", got)
 	}
 
+	if got := chatModeForModel(&Model{Config: model.ConfigV2{ModelFormat: "executorch"}, HasChatTemplate: true}); got != chatExecutionModeRendered {
+		t.Fatalf("chatModeForModel with ET = %v, want rendered", got)
+	}
+
 	harmonyTemplate, err := ollamatemplate.Parse("<|start|><|end|>")
 	if err != nil {
 		t.Fatal(err)

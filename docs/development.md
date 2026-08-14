@@ -117,6 +117,10 @@ Additional prerequisites:
 > [!IMPORTANT]
 > Ensure prerequisites are in `PATH` before running CMake.
 
+## Muse Glimmer ExecuTorch (Optional PoC)
+
+This branch can serve Meta’s official Metal DFlash `.pte` through `ollama run` by spawning Muse’s `muse_glimmer_worker`. It does not build ExecuTorch into Ollama. See `x/etrunner/README.md`.
+
 ## MLX Engine (Optional)
 
 The MLX engine enables running safetensor based models. On macOS arm64, MLX is enabled by default. On other platforms, MLX backends are selected with `OLLAMA_MLX_BACKENDS`.
