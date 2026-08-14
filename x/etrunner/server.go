@@ -174,8 +174,8 @@ func (r *Runner) Load(modelName string) error {
 		r.memory = uint64(fi.Size())
 	}
 
-	if !isGlimmerModel(modelName, pte) {
-		return fmt.Errorf("poc/glimmer-et only runs Muse Glimmer Metal/DFlash .ptes (name or file contains glimmer/dflash); got %s", modelName)
+	if !isGlimmerModel(modelName, pte, tokenizer) {
+		return fmt.Errorf("not a Glimmer ET model (set RENDERER glimmer / PARSER glimmer in the Modelfile): %s", modelName)
 	}
 
 	w, err := startGlimmerWorker(pte, tokenizer)

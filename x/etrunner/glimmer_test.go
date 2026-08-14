@@ -1,27 +1,80 @@
 package etrunner
 
 import (
+	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/ollama/ollama/manifest"
+	"github.com/ollama/ollama/types/model"
 )
 
-func TestIsGlimmerModel(t *testing.T) {
+func TestTokenizerLooksGlimmer(t *testing.T) {
+	dir := t.TempDir()
+	good := filepath.Join(dir, "tokenizer.json")
+	body := `{"added_tokens":[{"content":"<|start|>"},{"content":"<|message|>"},{"content":"<|eom|>"},{"content":"<|eot|>"},{"content":"<|end_of_text|>"}]}`
+	if err := os.WriteFile(good, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !TokenizerLooksGlimmer(good) {
+		t.Fatal("expected glimmer specials to match")
+	}
+	bad := filepath.Join(dir, "tokenizer.json")
+	if err := os.WriteFile(bad, []byte(`{"version":"1.0"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if TokenizerLooksGlimmer(bad) {
+		t.Fatal("plain tokenizer.json must not look like glimmer")
+	}
+	if TokenizerLooksGlimmer(filepath.Join(dir, "tokenizer.model")) {
+		t.Fatal("sentencepiece path must not look like glimmer")
+	}
+}
+
+func TestIsGlimmerModelUsesConfigRenderer(t *testing.T) {
 	t.Setenv("OLLAMA_ET_GLIMMER", "")
-	if !isGlimmerModel("muse-glimmer-et:latest", "sha256:abc") {
-		t.Fatal("expected glimmer name to match")
+	t.Setenv("OLLAMA_MODELS", t.TempDir())
+
+	writeETConfig := func(t *testing.T, name string, cfg model.ConfigV2) {
+		t.Helper()
+		raw, err := json.Marshal(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		configLayer, err := manifest.NewLayer(bytes.NewReader(raw), "application/vnd.docker.container.image.v1+json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := manifest.WriteManifest(model.ParseName(name), configLayer, nil); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if !isGlimmerModel("foo", "muse-glimmer-k-quant-17G-128K-text-dflash-metal.pte") {
-		t.Fatal("expected dflash pte name to match")
+
+	writeETConfig(t, "et-glimmer", model.ConfigV2{ModelFormat: "executorch", Renderer: "glimmer"})
+	if !isGlimmerModel("et-glimmer", "model.pte", "") {
+		t.Fatal("RENDERER glimmer should select the Muse worker")
 	}
-	if isGlimmerModel("llama3.2-et", "llama3_2-1B.pte") {
-		t.Fatal("llama3.2-et must stay on the XNNPACK runner")
+
+	writeETConfig(t, "et-other", model.ConfigV2{ModelFormat: "executorch", Renderer: "gemma4"})
+	if isGlimmerModel("et-other", "model.pte", "") {
+		t.Fatal("non-glimmer renderer must not select the Muse worker")
+	}
+
+	plainTok := filepath.Join(t.TempDir(), "tokenizer.json")
+	if err := os.WriteFile(plainTok, []byte(`{"version":"1.0"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeETConfig(t, "et-bare", model.ConfigV2{ModelFormat: "executorch"})
+	if isGlimmerModel("et-bare", "model.pte", plainTok) {
+		t.Fatal("empty config + plain tokenizer must not select glimmer")
 	}
 }
 
 func TestIsGlimmerModelEnvOverride(t *testing.T) {
 	t.Setenv("OLLAMA_ET_GLIMMER", "1")
-	if !isGlimmerModel("llama3.2-et", "llama3_2-1B.pte") {
+	if !isGlimmerModel("some-model", "model.pte", "") {
 		t.Fatal("OLLAMA_ET_GLIMMER=1 should force glimmer")
 	}
 }

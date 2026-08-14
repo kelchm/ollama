@@ -36,6 +36,7 @@ import (
 	"github.com/ollama/ollama/template"
 	"github.com/ollama/ollama/types/errtypes"
 	"github.com/ollama/ollama/types/model"
+	"github.com/ollama/ollama/x/etrunner"
 )
 
 var (
@@ -555,6 +556,30 @@ func convertFromExecuTorch(files map[string]string, fn func(resp api.ProgressRes
 	return layers, nil
 }
 
+func applyExecuTorchGlimmerDefaults(config *model.ConfigV2, layers []manifest.Layer) {
+	for _, l := range layers {
+		if l.MediaType != manifest.MediaTypeImageTokenizer {
+			continue
+		}
+		if strings.EqualFold(filepath.Base(l.Name), "tokenizer.model") {
+			continue
+		}
+		path, err := manifest.BlobsPath(l.Digest)
+		if err != nil {
+			return
+		}
+		if etrunner.TokenizerLooksGlimmer(path) {
+			// Renderer selects chat formatting + the Muse worker.
+			// Do not infer PARSER: GlimmerParser advertises tools/thinking
+			// that this ET worker does not implement. Set PARSER explicitly
+			// in the Modelfile when that contract is real.
+			config.Renderer = "glimmer"
+			config.ModelFamily = cmp.Or(config.ModelFamily, "glimmer")
+		}
+		return
+	}
+}
+
 func convertFromSafetensors(files map[string]string, baseLayers []*layerGGML, isAdapter bool, mediaType string, detectTemplate bool, fn func(resp api.ProgressResponse)) ([]*layerGGML, error) {
 	tmpDir, err := os.MkdirTemp(envconfig.Models(), "ollama-safetensors")
 	if err != nil {
@@ -874,6 +899,10 @@ func createModel(r api.CreateRequest, name model.Name, baseLayers []*layerGGML, 
 			}
 		}
 		layers = append(layers, layer.Layer)
+	}
+
+	if config.ModelFormat == "executorch" && config.Renderer == "" && config.Parser == "" {
+		applyExecuTorchGlimmerDefaults(config, layers)
 	}
 
 	if r.Template != "" {

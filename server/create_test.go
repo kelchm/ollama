@@ -11,6 +11,7 @@ import (
 
 	"github.com/ollama/ollama/api"
 	"github.com/ollama/ollama/manifest"
+	"github.com/ollama/ollama/types/model"
 )
 
 func TestConvertFromSafetensors(t *testing.T) {
@@ -156,6 +157,37 @@ func TestConvertFromExecuTorch(t *testing.T) {
 
 	if _, err := convertFromExecuTorch(map[string]string{"model.pte": pte}, func(resp api.ProgressResponse) {}); err == nil {
 		t.Fatal("expected missing tokenizer error")
+	}
+}
+
+func TestApplyExecuTorchGlimmerDefaults(t *testing.T) {
+	t.Setenv("OLLAMA_MODELS", t.TempDir())
+
+	tok := `{"added_tokens":[{"content":"<|start|>"},{"content":"<|message|>"},{"content":"<|eom|>"},{"content":"<|eot|>"},{"content":"<|end_of_text|>"}]}`
+	layer, err := manifest.NewLayer(strings.NewReader(tok), manifest.MediaTypeImageTokenizer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	layer.Name = "tokenizer.json"
+
+	cfg := &model.ConfigV2{ModelFormat: "executorch"}
+	applyExecuTorchGlimmerDefaults(cfg, []manifest.Layer{layer})
+	if cfg.Renderer != "glimmer" {
+		t.Fatalf("renderer = %q, want glimmer", cfg.Renderer)
+	}
+	if cfg.Parser != "" {
+		t.Fatalf("parser should stay unset until the Modelfile sets it, got %q", cfg.Parser)
+	}
+
+	plain, err := manifest.NewLayer(strings.NewReader(`{"version":"1.0"}`), manifest.MediaTypeImageTokenizer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain.Name = "tokenizer.json"
+	cfg = &model.ConfigV2{ModelFormat: "executorch"}
+	applyExecuTorchGlimmerDefaults(cfg, []manifest.Layer{plain})
+	if cfg.Renderer != "" || cfg.Parser != "" {
+		t.Fatalf("plain tokenizer should not infer glimmer, got %q/%q", cfg.Renderer, cfg.Parser)
 	}
 }
 

@@ -19,18 +19,21 @@ If `OLLAMA_ET_GLIMMER_WORKER` is unset, the runner also looks next to `lib/ollam
 
 ## Create and run
 
+Same knobs as MLX Glimmer. Chat uses the in-tree `glimmer` renderer (Go), not a HuggingFace Jinja `TEMPLATE`.
+
 ```
 FROM ./muse-glimmer-k-quant-17G-128K-text-dflash-metal
-TEMPLATE """{{ .Prompt }}"""
+RENDERER glimmer
+PARSER glimmer
 ```
 
-The directory needs `model.pte` (or the official filename) plus `tokenizer.json`.
+The directory needs a `.pte` plus `tokenizer.json`. If you omit them, create infers **`RENDERER glimmer` only** when `tokenizer.json` contains Glimmer specials (`<|start|>`, `<|message|>`, `<|eom|>`, `<|eot|>`, `<|end_of_text|>`). It does not infer `PARSER` — that advertises tools/thinking the ET worker does not implement yet. The runner selects Muse’s worker from `Config.Renderer == glimmer` (or, for older manifests, those tokenizer specials), not from the model tag name.
 
 ```sh
 ollama create muse-glimmer-et -f Modelfile
 ollama run muse-glimmer-et
 ```
 
-Only models whose name or `.pte` basename contains `glimmer` or `dflash` load. Sampler knobs: `temperature` and `num_predict`.
+Sampler knobs honored by the worker: `temperature` and `num_predict`.
 
 On an M5 Max this path measured ~52 tok/s on a coding prompt (Meta’s published DFlash average is 50.2).

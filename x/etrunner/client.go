@@ -32,6 +32,7 @@ type Client struct {
 	port              int
 	modelName         string
 	ptePath           string
+	tokenizerPath     string
 	contextLength     atomic.Int64
 	softContextLength int
 	memory            atomic.Uint64
@@ -46,7 +47,7 @@ type Client struct {
 // NewClient prepares a new ExecuTorch runner client.
 // The subprocess is not started until Load() is called.
 func NewClient(modelName string, softContextLength int) (*Client, error) {
-	pte, _, err := ResolveFiles(modelName)
+	pte, tokenizer, err := ResolveFiles(modelName)
 	if err != nil {
 		return nil, err
 	}
@@ -54,6 +55,7 @@ func NewClient(modelName string, softContextLength int) (*Client, error) {
 	c := &Client{
 		modelName:         modelName,
 		ptePath:           pte,
+		tokenizerPath:     tokenizer,
 		softContextLength: softContextLength,
 		done:              make(chan struct{}),
 		client:            http.DefaultClient,
@@ -66,7 +68,7 @@ func NewClient(modelName string, softContextLength int) (*Client, error) {
 
 func (c *Client) WaitUntilRunning(ctx context.Context) error {
 	limit := envconfig.LoadTimeout()
-	if isGlimmerModel(c.modelName, c.ptePath) && limit < 10*time.Minute {
+	if isGlimmerModel(c.modelName, c.ptePath, c.tokenizerPath) && limit < 10*time.Minute {
 		limit = 10 * time.Minute
 	}
 	timeout := time.After(limit)
